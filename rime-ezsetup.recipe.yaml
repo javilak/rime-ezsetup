@@ -1,0 +1,13 @@
+# encoding: utf-8
+---
+recipe:
+  Rx: rime-ezsetup
+  description: >-
+    雾凇拼音 Windows 懒人包的自定义补丁与搜狗云联想 Lua 文件。
+    上游方案由 scripts/install.ps1 按固定 commit 下载。
+install_files: >-
+  default.custom.yaml
+  rime_ice.custom.yaml
+  weasel.custom.yaml
+  lua/wenyun.lua
+  lua/wenyun/*

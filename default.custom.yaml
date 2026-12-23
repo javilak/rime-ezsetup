@@ -1,0 +1,8 @@
+customization:
+  distribution_code_name: Weasel
+  generator: "Rime::SwitcherSettings"
+patch:
+  schema_list:
+    - {schema: rime_ice}
+  switcher/fold_options: false
+  switcher/save_options/+: [cloud_prediction]

@@ -1,0 +1,16 @@
+{
+  "rime_ice": {
+    "repository": "https://github.com/iDvel/rime-ice",
+    "commit": "1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9",
+    "archive": "https://github.com/iDvel/rime-ice/archive/1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9.zip"
+  },
+  "wanxiang": {
+    "repository": "https://github.com/amzxyz/rime-wanxiang-data",
+    "release": "LTS",
+    "file": "wanxiang-lts-zh-hans.gram",
+    "sha256": "f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b"
+  },
+  "custom": {
+    "pipe_name": "RimeIceSogou"
+  }
+}

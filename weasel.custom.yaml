@@ -1,0 +1,5 @@
+customization:
+  distribution_code_name: Weasel
+  generator: "Weasel::UIStyleSettings"
+patch:
+  "style/color_scheme": starcraft

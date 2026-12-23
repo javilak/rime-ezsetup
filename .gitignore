@@ -1,0 +1,14 @@
+# Local Rime state and generated output
+build/
+*.userdb/
+*.log
+*.INFO.log
+*.ERROR.log
+installation.yaml
+user.yaml
+sync/
+Rime-backup-*/
+Rime-before-*/
+wanxiang-lts-zh-hans.gram
+rime-ezsetup.versions.json
+__pycache__/

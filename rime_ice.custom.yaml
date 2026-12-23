@@ -1,0 +1,22 @@
+patch:
+  translator/user_dict: ice_personal
+  switches/@2/reset: 0
+  switches/@before 2: {name: cloud_prediction, states: [搜狗云关, 搜狗云开]}
+  translator/contextual_suggestions: true
+  translator/max_homophones: 7
+  translator/max_homographs: 7
+  translator/preedit_format:
+    - "xform/([nl])v/$1ü/"
+    - "xform/([nl])ue/$1üe/"
+    - "xform/([jqxy])v/$1u/"
+  grammar:
+    language: wanxiang-lts-zh-hans
+    collocation_max_length: 5
+    collocation_min_length: 2
+  speller/algebra/@before 0: "derive/^n/l/"
+  speller/algebra/@before 1: "derive/^l/n/"
+  speller/algebra/@before 2: "derive/([ei])n$/$1ng/"
+  speller/algebra/@before 3: "derive/([ei])ng$/$1n/"
+  engine/filters/@next: lua_filter@*wenyun*filter
+  wenyun/provider: sogou
+  wenyun/timeout: 0.22
