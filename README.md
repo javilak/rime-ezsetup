@@ -1,6 +1,6 @@
 # Rime EZ Setup
 
-面向 Windows 小狼毫的雾凇拼音懒人包，整合模糊音、万象简体语法模型和可选搜狗云联想。
+面向 Windows 小狼毫的雾凇拼音懒人包，整合模糊音、万象简体语法模型和可选云联想。
 
 仓库采用轻量配置方式。方案、词库、OpenCC 数据和配套 Lua 在安装时从雾凇拼音的固定 commit 下载，万象模型单独下载并校验 SHA-256。本仓库保存自定义补丁、云联想适配、Windows 安装与验收脚本，以及上游版本和许可证信息。
 
@@ -11,8 +11,8 @@
 - 显示 `nü/lü`、`nüe/lüe` 形式的拼音预编辑文本。
 - 加载万象简体 LTS 语法模型。
 - 使用小狼毫内置 StarCraft 配色。
-- 通过方案菜单切换搜狗云联想，并保存开关状态。
-- 保留本地第一个候选，将首个与它不同的搜狗候选放在第二位，再对后续重复候选去重。
+- 通过方案菜单切换云联想，并保存开关状态。
+- 保留本地第一个候选，将首个与它不同的候选放在第二位，再对后续重复候选去重。
 - 安装前备份现有 Rime 用户目录，安装失败时尝试恢复文件。
 
 ## 环境要求
@@ -21,7 +21,7 @@
 - Windows PowerShell 5.1 或兼容的 PowerShell 环境。
 - 使用 Git 下载本仓库时需要 Git。
 - 启用云联想后台时需要 Python 3，并能通过 `py` 或 `python` 调用。
-- 安装时能访问 GitHub 的源码与 Release 下载地址。启用云联想后还需要访问搜狗服务。
+- 安装时能访问 GitHub 的源码与 Release 下载地址。启用云联想后还需要访问云联想服务。
 
 ## 快速安装
 
@@ -78,7 +78,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -NoSch
 
 ## 使用与验收
 
-安装后在小狼毫中选择“雾凇拼音”。按 `Ctrl` 加反引号键打开方案菜单，使用“搜狗云关／搜狗云开”控制云联想。
+安装后在小狼毫中选择“雾凇拼音”。按 `Ctrl` 加反引号键打开方案菜单，使用“云关／云开”控制云联想。
 
 在仓库目录运行验收脚本。
 
@@ -101,7 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify.ps1 `
 
 当前云适配处理长度为 4 至 64 的连续小写英文字母输入，要求存在元音、光标位于输入末尾、首候选起点为零。繁体模式、带分隔符的拼音和局部选词后的输入会跳过查询。
 
-开启后，符合条件的拼音会发送到搜狗服务。Lua 与 Windows Python 后台通过本机命名管道通信，后台负责网络查询。网络等待设置约为 0.22 秒，管道读写自身使用同步调用，整体等待时间可能更长。当前实现通过普通候选交给 Rime 处理上屏和学习。
+开启后，符合条件的拼音会发送到云联想服务。Lua 与 Windows Python 后台通过本机命名管道通信，后台负责网络查询。网络等待设置约为 0.22 秒，管道读写自身使用同步调用，整体等待时间可能更长。当前实现通过普通候选交给 Rime 处理上屏和学习。
 
 ## 备份恢复与个人词库
 
@@ -139,7 +139,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 `
 - [README.md](README.md) 提供安装与使用说明。
 - [scripts/install.ps1](scripts/install.ps1) 下载上游并安装 Windows 组件。
 - [scripts/verify.ps1](scripts/verify.ps1) 检查安装文件、模型哈希和后台任务。
-- [scripts/wenyun_worker.py](scripts/wenyun_worker.py) 提供搜狗后台查询服务。
+- [scripts/wenyun_worker.py](scripts/wenyun_worker.py) 提供后台查询服务。
 - [lua/wenyun.lua](lua/wenyun.lua) 和 [lua/wenyun/json.lua](lua/wenyun/json.lua) 提供 Rime 端云联想适配。
 - `*.custom.yaml` 保存方案、开关、模糊音和外观补丁。
 - [versions.json](versions.json) 保存上游 commit 与模型校验信息。
