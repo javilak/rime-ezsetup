@@ -80,12 +80,12 @@ if ($NoCloud) {
         foreach ($relative in 'lua\wenyun.lua','lua\wenyun\json.lua') {
             Check $relative (Same-File "$UserDir\$relative" "$packageRoot\$relative")
         }
-        Check '后台脚本' (Same-File $worker "$PSScriptRoot\wenyun_worker.py")
+        Check 'Go 后台' (Same-File $worker "$PSScriptRoot\wenyun_worker.exe")
     }
     if (!$NoScheduledTasks) {
         $task = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
-        Check '登录任务运行中' ($task.State -eq 'Running')
-        Check '运行进程、管道与脚本版本一致' (Test-Worker)
+        Check '登录任务运行中' ($task.State -eq 'Running' -and $task.Actions.Execute -eq $worker)
+        Check '运行进程、管道与后台版本一致' (Test-Worker)
     }
 }
 if ($failed) { exit 1 }

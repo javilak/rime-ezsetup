@@ -18,16 +18,13 @@ $manageTask = !$NoCloud -and !$NoScheduledTasks -and !$RestoreBackup -and !$Dict
 
 . "$PSScriptRoot\package.ps1"
 
-function Find-Python {
-    $exe = if (Get-Command py.exe -ErrorAction SilentlyContinue) {
-        & py.exe -3 -c 'import sys; print(sys.executable)'
-    } elseif (Get-Command python.exe -ErrorAction SilentlyContinue) {
-        & python.exe -c 'import sys; print(sys.executable)'
-    }
-    if (!$exe) { throw '请安装 Python 3，或使用 -NoCloud。' }
-    $windowless = Join-Path (Split-Path $exe) 'pythonw.exe'
-    if (Test-Path -LiteralPath $windowless) { return $windowless }
-    return $exe
+function Test-OwnedTask($task) {
+    if ($task.Actions.Count -ne 1) { return $false }
+    $action = $task.Actions[0]
+    if ($action.Execute -eq $worker) { return !$action.Arguments }
+    $launcher = Split-Path $action.Execute -Leaf
+    return ($launcher -in 'python.exe','pythonw.exe','py.exe' -and
+        $action.Arguments -match ('^(?:-3\s+)?"?' + [regex]::Escape($legacyWorker) + '"?$'))
 }
 
 function Stop-Worker {
@@ -36,11 +33,11 @@ function Stop-Worker {
         if ((Get-ScheduledTask -TaskName $taskName -TaskPath '\').State -ne 'Running' -and !(Get-WorkerProcess)) { return }
         Start-Sleep -Milliseconds 200
     }
-    throw '旧后台仍在运行，请退出该目录的 wenyun_worker.py 后重试。'
+    throw '旧后台仍在运行，请退出该目录的云联想进程后重试。'
 }
 
 function Start-Worker {
-    $action = New-ScheduledTaskAction -Execute $python -WorkingDirectory $UserDir -Argument ('"' + $worker + '"')
+    $action = New-ScheduledTaskAction -Execute $worker -WorkingDirectory $UserDir
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)
     $settings = New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     Register-ScheduledTask -TaskName $taskName -TaskPath '\' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
@@ -49,7 +46,7 @@ function Start-Worker {
         if ((Test-Worker) -and (Get-ScheduledTask -TaskName $taskName -TaskPath '\').State -eq 'Running') { return }
         Start-Sleep -Milliseconds 250
     }
-    throw '新版后台未通过管道、进程与脚本摘要检查。'
+    throw '新版后台未通过管道、进程与程序摘要检查。'
 }
 
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('ezsetup-' + [guid]::NewGuid())
@@ -74,18 +71,21 @@ try {
     } else {
         Prepare-Package
     }
+    if ($RestoreBackup -and (Test-Path -LiteralPath "$payload\wenyun_worker.exe")) {
+        $options = Get-Content -LiteralPath "$payload\rime-ezsetup.options.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+        $manageTask = !$NoScheduledTasks -and !$NoCloud -and !$options.NoScheduledTasks -and !$options.NoCloud
+    }
     if ($manageTask) {
-        $python = Find-Python
         $old = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
         if ($old) {
-            if ($old.Actions.Count -ne 1 -or $old.Actions.Arguments -notmatch ('^(?:-3\s+)?"?' + [regex]::Escape($worker) + '"?$')) {
+            if (!(Test-OwnedTask $old)) {
                 throw '同名计划任务指向其他路径，请检查 -UserDir。'
             }
             $xml = Export-ScheduledTask -TaskName $taskName -TaskPath '\'
             $oldRunning = $old.State -eq 'Running'
-            if ($oldRunning) { Stop-Worker }
+            if ($oldRunning -or (Get-WorkerProcess)) { Stop-Worker }
         }
-        if (Get-WorkerProcess) { throw '请先退出手动启动的 wenyun_worker.py。' }
+        if (Get-WorkerProcess) { throw '请先退出手动启动的云联想进程。' }
     }
     $restart = $true
     Start-Process -FilePath $server -ArgumentList '/quit' -Wait

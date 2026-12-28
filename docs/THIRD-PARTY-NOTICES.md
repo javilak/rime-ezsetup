@@ -48,6 +48,10 @@
 
 本仓库不分发小狼毫或 librime 二进制文件。用户需自行安装小狼毫。相关组件继续遵循其各自上游项目许可证。
 
+## Go 常驻后台
+
+Windows 版包含 Go 运行时、标准库和 golang.org/x/sys/windows。授权见 [Go BSD](../licenses/go-BSD.txt) 与 [x/sys BSD](../licenses/go-sys-BSD.txt)。后台源码、模块版本与校验记录随包提供，见 [worker](../worker)。
+
 ## 本仓库自定义文件
 
-本仓库自定义的 Windows PowerShell/Python 安装与云联想代码，以及 YAML 补丁，按顶层 `LICENSE` 的 GPL-3.0 条款发布。第三方文件仍保留各自上游许可。
+本仓库自定义的 Windows PowerShell/Go 安装与云联想代码，以及 YAML 补丁，按顶层 `LICENSE` 的 GPL-3.0 条款发布。第三方文件仍保留各自上游许可。
