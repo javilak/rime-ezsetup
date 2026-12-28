@@ -17,3 +17,5 @@ custom_phrase.txt
 *.gram
 *.bak
 userdb-before-*/
+rime-ezsetup.options.json
+rime-ezsetup.dicts.json

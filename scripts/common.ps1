@@ -42,3 +42,15 @@ function Test-Worker {
             $health.pid -in @(Get-WorkerProcess | Select-Object -ExpandProperty ProcessId))
     } catch { return $false } finally { $pipe.Dispose() }
 }
+
+function Get-InstallOptions {
+    $path = "$UserDir\rime-ezsetup.options.json"
+    if (Test-Path -LiteralPath $path) {
+        $options = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+        return @{NoCloud=[bool]$options.NoCloud; NoWanxiang=[bool]$options.NoWanxiang; NoScheduledTasks=[bool]$options.NoScheduledTasks}
+    }
+    # Older installations did not record these flags. Avoid enabling new network features.
+    $cloud = (Test-Path -LiteralPath $worker) -and (Select-String -LiteralPath "$UserDir\rime_ice.custom.yaml" -SimpleMatch 'cloud_prediction' -Quiet)
+    $task = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
+    return @{NoCloud=!$cloud; NoWanxiang=!(Test-Path -LiteralPath $modelPath); NoScheduledTasks=!$task}
+}

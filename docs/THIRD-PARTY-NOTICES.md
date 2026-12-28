@@ -12,8 +12,7 @@
 
 - 项目：雾凇拼音 `iDvel/rime-ice`
 - 项目主页：https://github.com/iDvel/rime-ice
-- 固定 commit：`1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9`
-- 固定版本源码：https://github.com/iDvel/rime-ice/tree/1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9
+- 本版 commit、下载地址和 SHA-256 见 [版本清单](../versions.json) 的 rime_ice。
 - 上游许可证：GNU GPL v3.0，许可证原文保存在 `licenses/rime-ice-GPL-3.0.txt`，并作为本仓库顶层 `LICENSE`。
 - 上游仓库内的 `cn_dicts`、`en_dicts`、`opencc` 和 `lua` 文件随雾凇拼音版本一起安装。其版权声明与许可证遵循上游文件及其附带说明。
 
@@ -30,7 +29,7 @@
 - 文件：`wanxiang-lts-zh-hans.gram`
 - 上游许可证：Creative Commons Attribution 4.0 International（CC BY 4.0），原文保存在 `licenses/wanxiang-CC-BY-4.0.txt`。
 - 归属信息：万象数据与语法模型，项目作者 amzxyz，来源仓库 `amzxyz/rime-wanxiang-data`。安装包原样下载模型文件，不修改模型内容。
-- SHA-256：`f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b`
+- 文件摘要见 [版本清单](../versions.json) 的 wanxiang.sha256。
 - 模型不进入 Git 历史。安装脚本下载后校验该摘要。
 
 ## 问云参考实现

@@ -1,0 +1,93 @@
+name: Windows package
+on:
+  schedule:
+    - cron: '17 2 * * 1'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [refresh, validate, release]
+        default: refresh
+        description: Update pins, test the locked package, or publish main
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+concurrency:
+  group: ezsetup-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pins:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.lock.outputs.changed }}
+      candidate: ${{ steps.lock.outputs.candidate }}
+    steps:
+      # A commit archive works with SHA-256 repositories on standard runners.
+      - &source
+        name: Extract source at the triggering commit
+        shell: bash
+        run: |
+          set -eo pipefail
+          curl -fsSL --retry 3 "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" | tar -xz --strip-components=1
+      - id: lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ (github.event_name == 'schedule' || inputs.mode == 'refresh') && 'refresh' || 'validate' }}
+        run: python3 .github/ci/dependencies.py "$MODE"
+
+  windows:
+    needs: pins
+    if: needs.pins.outputs.changed == 'true' || (github.event_name != 'schedule' && inputs.mode != 'refresh')
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - *source
+      - name: Deploy into temporary profile and test Rime
+        shell: powershell
+        env:
+          CANDIDATE: ${{ needs.pins.outputs.candidate }}
+        run: |
+          [IO.File]::WriteAllBytes("$PWD\versions.json", [Convert]::FromBase64String($env:CANDIDATE))
+          & .\.github\ci\windows.ps1
+          python.exe .github/ci/package.py
+
+  propose:
+    needs: [pins, windows]
+    if: github.ref == 'refs/heads/main' && needs.pins.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.mode == 'refresh')
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - *source
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.pins.outputs.candidate }}
+        run: python3 .github/ci/dependencies.py propose
+
+  release:
+    needs: windows
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.mode == 'release')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - *source
+      - run: python3 .github/ci/package.py
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          tag="ez-$GITHUB_SHA"
+          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Windows 雪见 ${GITHUB_SHA:0:12}" --notes "Windows 隔离部署通过。解压后双击 install.cmd。"
+          fi
+          if [ "$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            gh release upload "$tag" dist/*.zip dist/*.sha256 --clobber -R "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --draft=false --latest -R "$GITHUB_REPOSITORY"
+          fi

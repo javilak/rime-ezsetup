@@ -13,6 +13,12 @@
   },
   "custom": {
     "pipe_name": "RimeIceSogou",
-    "theme": "paper_fuji"
+    "theme": "paper_fuji",
+    "theme_version": "v1.0.0"
+  },
+  "weasel": {
+    "version": "0.18.0",
+    "installer": "https://github.com/rime/weasel/releases/download/0.18.0/weasel-0.18.0.0-installer.exe",
+    "sha256": "f2eebdc008df4516a3392fb581885974a1af4a66aef8609bbdc9f7910b9943a8"
   }
 }

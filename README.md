@@ -138,15 +138,37 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 `
 
 该配方适用于已经准备好雾凇方案及模型的用户。Windows 完整安装请使用本仓库的 `scripts/install.ps1`，以便下载固定上游版本、安装模型并配置后台任务。
 
-## 上游版本与更新
+## 稳定更新
 
-固定下载信息保存在 [versions.json](versions.json)。
+先将完整安装包解压到固定目录。初次安装使用 **install.cmd**。旧版用户可将新版工具解压到新目录，直接运行 **update.cmd**。更新需要 GitHub 上已有本项目的正式 Release，脚本会核对 GitHub 资产的 SHA-256。
 
-- 雾凇拼音固定 commit 为 `1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9`。
-- 万象模型使用 LTS 下载通道的 `wanxiang-lts-zh-hans.gram`，安装时必须匹配清单中的 SHA-256。
-- OpenCC 配置、词库及配套 Lua 随固定雾凇版本安装。
+| 入口 | 用途 |
+| --- | --- |
+| update.cmd | 获取最新稳定包，用新版安装脚本备份并部署。沿用上次安装选项，覆盖同名自定义 YAML。 |
+| update-dictionaries.cmd | 仅更新稳定版中的中英文词库。遇到本地修改与新版冲突时中止。词库内容相同时跳过部署。 |
+| verify.cmd | 检查已安装的版本、词库、主题、模型及云后台。 |
+| restore.cmd | 按编号选择同级备份目录，覆盖同名文件并重新部署。恢复前会再次备份。 |
 
-更新本仓库后重新运行安装脚本，会按当前 `versions.json` 中的版本重新安装并生成一次新备份。更新上游固定版本时，请同步修改压缩包地址和 SHA-256，并核对 YAML 补丁所依赖的开关顺序及相关组件。
+默认目录为 %APPDATA%\Rime。使用自定义目录时，每个入口都要传入对应的 -UserDir 和 -WeaselDir。完整更新会保留已有自定义短语，个人数据库留在本机。旧版缺少安装选项记录时，脚本根据本机模型、云开关、后台脚本和任务推断。要更改功能组合，请重新运行 install.cmd。
+
+### 可选的词库周更
+
+默认关闭。在解压目录打开 PowerShell，按需运行其中一条命令。
+
+    .\update-dictionaries.cmd -EnableWeekly
+    .\update-dictionaries.cmd -DisableWeekly
+
+计划任务 RimeEZSetupWeekly 按本机时间每周日 12:00 检查，错过后补跑。请保留解压目录，移动前先取消任务。发生词库变更时会备份当前用户目录、短暂退出小狼毫并重新部署。请留出足够的备份空间。部署失败时尝试回滚并重新部署。小狼毫有新版时，手动更新命令会提示用户自行升级。
+
+### 维护者与 GitHub Actions
+
+[版本清单](versions.json) 锁定雾凇源码、万象 LTS 文件及 Windows 验收使用的小狼毫安装包。OpenCC 数据、Lua 与雾凇一起更新。雪见和云联想适配由本项目维护。
+
+[Windows package](https://github.com/javilak/rime-ezsetup/blob/main/.github/workflows/maintenance.yml) 每周一北京时间 10:17 检查雾凇 main 和万象 LTS，比较 SHA-256，并报告小狼毫和雪见版本。变更通过 Windows 隔离编译、主题、云滤镜和中文上屏检查后，工作流创建仅修改 versions.json 的 PR，等待维护者审核。失败详情见 Actions 日志。合并到 main 后再次验收，成功才发布带校验文件的稳定包。推送到 main 也会触发该发布流程。
+
+仓库需启用 Actions，并在 Settings → Actions → General 允许 GitHub Actions 创建 PR。工作流按任务申请 contents: write 和 pull-requests: write。首次推送后请确认 Releases 中已有正式包。也可在 Actions → Windows package → Run workflow 选择 refresh 检查依赖、validate 验收锁定版本或 release 从 main 发布。自动 PR 使用内置令牌，审核时请查看创建 PR 的那次 Windows 测试结果。
+
+本地打包使用 Python 3.11 或以上，在仓库根目录运行 python .github/ci/package.py，输出位于 dist。
 
 ## 仓库内容
 

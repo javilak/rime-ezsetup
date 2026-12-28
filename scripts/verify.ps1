@@ -35,8 +35,26 @@ function Check-Glyph($names, [char]$symbol) {
     Check "字形 $symbol" $false
 }
 Write-Host "小狼毫 $(Find-WeaselDir)"
-Check '固定版本清单' (Same-File "$UserDir\rime-ezsetup.versions.json" "$packageRoot\versions.json")
-Check '雪见补丁' (Same-File "$UserDir\weasel.custom.yaml" "$packageRoot\weasel.custom.yaml")
+$options = Get-InstallOptions
+$NoCloud = $NoCloud -or $options.NoCloud
+$NoWanxiang = $NoWanxiang -or $options.NoWanxiang
+$NoScheduledTasks = $NoScheduledTasks -or $options.NoScheduledTasks
+$installed = "$UserDir\rime-ezsetup.versions.json"
+$hasState = Test-Path -LiteralPath "$UserDir\rime-ezsetup.options.json"
+if ($hasState) {
+    $manifest = Get-Content -LiteralPath $installed -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($name in 'options','dicts') {
+        $state = Get-Content -LiteralPath "$UserDir\rime-ezsetup.$name.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($name -eq 'dicts') { Write-Host "词库版本 $($state.commit)" }
+        foreach ($entry in $state.files.PSObject.Properties) {
+            $file = Join-Path $UserDir $entry.Name
+            Check $entry.Name ((Test-Path -LiteralPath $file) -and (Get-FileHash -LiteralPath $file).Hash -eq $entry.Value)
+        }
+    }
+} else {
+    Check '固定版本清单' (Same-File $installed "$packageRoot\versions.json")
+    Check '雪见补丁' (Same-File "$UserDir\weasel.custom.yaml" "$packageRoot\weasel.custom.yaml")
+}
 $ui = Read-Config "$UserDir\build\weasel.yaml"
 $schema = Read-Config "$UserDir\build\rime_ice.schema.yaml"
 Check '雪见浅深色' ($ui -match 'color_scheme: paper_fuji' -and $ui -match 'color_scheme_dark: paper_fuji')
@@ -58,10 +76,12 @@ if ($NoCloud) {
 } else {
     Check '云开关与单个滤镜' ($count -eq 1 -and $schema.Contains('name: cloud_prediction'))
     foreach ($symbol in '✓','☁') { Check-Glyph @('Segoe UI Symbol','Microsoft YaHei') $symbol }
-    foreach ($relative in 'lua\wenyun.lua','lua\wenyun\json.lua') {
-        Check $relative (Same-File "$UserDir\$relative" "$packageRoot\$relative")
+    if (!$hasState) {
+        foreach ($relative in 'lua\wenyun.lua','lua\wenyun\json.lua') {
+            Check $relative (Same-File "$UserDir\$relative" "$packageRoot\$relative")
+        }
+        Check '后台脚本' (Same-File $worker "$PSScriptRoot\wenyun_worker.py")
     }
-    Check '后台脚本' (Same-File $worker "$PSScriptRoot\wenyun_worker.py")
     if (!$NoScheduledTasks) {
         $task = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
         Check '登录任务运行中' ($task.State -eq 'Running')

@@ -5,7 +5,8 @@ param(
     [switch]$NoCloud,
     [switch]$NoWanxiang,
     [switch]$NoScheduledTasks,
-    [string]$RestoreBackup
+    [string]$RestoreBackup,
+    [string]$DictionaryManifest
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -13,50 +14,9 @@ $UserDir = [IO.Path]::GetFullPath($UserDir).TrimEnd('\')
 . "$PSScriptRoot\common.ps1"
 $weasel = Find-WeaselDir
 $server = Join-Path $weasel 'WeaselServer.exe'
-$manageTask = !$NoCloud -and !$NoScheduledTasks -and !$RestoreBackup
+$manageTask = !$NoCloud -and !$NoScheduledTasks -and !$RestoreBackup -and !$DictionaryManifest
 
-function Get-CheckedFile($url, $path, $expected) {
-    Write-Host "下载 $url"
-    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path
-    if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $expected) {
-        throw "SHA-256 校验失败 $url"
-    }
-}
-
-function Prepare-Package {
-    $ice = $manifest.rime_ice
-    Get-CheckedFile $ice.archive "$stage\ice.zip" $ice.sha256
-    Expand-Archive -LiteralPath "$stage\ice.zip" -DestinationPath "$stage\source"
-    $source = "$stage\source\rime-ice-$($ice.commit)"
-    foreach ($name in 'cn_dicts','en_dicts','opencc','lua','rime_ice.schema.yaml','rime_ice.dict.yaml',
-        'melt_eng.schema.yaml','melt_eng.dict.yaml','radical_pinyin.schema.yaml','radical_pinyin.dict.yaml',
-        'symbols_v.yaml','symbols_caps_v.yaml') {
-        Copy-Item -LiteralPath "$source\$name" -Destination $payload -Recurse
-    }
-    if (!(Test-Path -LiteralPath "$UserDir\custom_phrase.txt")) {
-        Copy-Item -LiteralPath "$source\custom_phrase.txt" -Destination $payload
-    }
-    Copy-Item -LiteralPath "$source\LICENSE" -Destination "$payload\rime-ice.LICENSE"
-    Copy-Item -LiteralPath "$packageRoot\licenses\paper-fuji-MIT.txt" -Destination $payload
-    Copy-Item -LiteralPath "$packageRoot\versions.json" -Destination "$payload\rime-ezsetup.versions.json"
-    foreach ($name in 'default.custom.yaml','weasel.custom.yaml','rime_ice.custom.yaml') {
-        Copy-Item -LiteralPath "$packageRoot\$name" -Destination $payload
-    }
-    if ($NoCloud) {
-        $patch = "$payload\rime_ice.custom.yaml"
-        $lines = Get-Content -LiteralPath $patch -Encoding UTF8 | Where-Object { $_ -notmatch 'cloud_prediction|wenyun' }
-        [IO.File]::WriteAllLines($patch, [string[]]$lines)
-    } else {
-        Copy-Item -LiteralPath "$packageRoot\lua\wenyun.lua","$packageRoot\lua\wenyun" -Destination "$payload\lua" -Recurse
-        Copy-Item -LiteralPath "$PSScriptRoot\wenyun_worker.py" -Destination $payload
-    }
-    if (!$NoWanxiang) {
-        $model = $manifest.wanxiang
-        if (!(Test-Path -LiteralPath $modelPath) -or (Get-FileHash -LiteralPath $modelPath).Hash -ne $model.sha256) {
-            Get-CheckedFile "$($model.repository)/releases/download/$($model.release)/$($model.file)" "$payload\$($model.file)" $model.sha256
-        }
-    }
-}
+. "$PSScriptRoot\package.ps1"
 
 function Find-Python {
     $exe = if (Get-Command py.exe -ErrorAction SilentlyContinue) {
@@ -106,6 +66,11 @@ try {
     if ($RestoreBackup) {
         $payload = (Resolve-Path -LiteralPath $RestoreBackup).Path
         if (!(Test-Path -LiteralPath $payload -PathType Container)) { throw '请选择备份目录。' }
+    } elseif ($DictionaryManifest) {
+        if (!(Prepare-Dictionaries)) {
+            Write-Host '中英文词库已是当前版本。'
+            return
+        }
     } else {
         Prepare-Package
     }
@@ -157,12 +122,19 @@ try {
             Remove-Item -LiteralPath $dest -Force
         }
     }
+    if ($changed.Count) {
+        $rollback = Start-Process -FilePath "$weasel\WeaselDeployer.exe" -ArgumentList '/deploy' -PassThru -Wait
+        if ($rollback.ExitCode) { Write-Warning "回滚后部署失败，请检查备份 $backup" }
+    }
     if ($taskChanged -and $xml) { Register-ScheduledTask -TaskName $taskName -TaskPath '\' -Xml $xml -Force | Out-Null }
     if ($oldRunning) { Start-ScheduledTask -TaskName $taskName -TaskPath '\' }
     throw
 } finally {
-    $lock.ReleaseMutex()
-    $lock.Dispose()
-    if ($restart) { Start-Process -FilePath $server -WorkingDirectory $weasel }
+    try {
+        if ($restart) { Start-Process -FilePath $server -WorkingDirectory $weasel }
+    } finally {
+        $lock.ReleaseMutex()
+        $lock.Dispose()
+    }
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 }
