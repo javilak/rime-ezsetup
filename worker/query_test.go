@@ -97,3 +97,40 @@ func TestRapidPrefixPriority(t *testing.T) {
 		}
 	})
 }
+
+func TestProgressiveQuery(t *testing.T) {
+	for _, delay := range []time.Duration{15 * time.Millisecond, 90 * time.Millisecond} {
+		synctest.Test(t, func(t *testing.T) {
+			s := newService()
+			s.lookup = func(_ context.Context, key string) []word {
+				time.Sleep(delay)
+				return []word{{"你好", key}, {"你号", key}}
+			}
+			start := time.Now()
+			q := request{Pinyin: "nihao", Mode: "start"}
+			if got := s.query(q); got != nil || !time.Now().Equal(start) {
+				t.Fatal("start blocked")
+			}
+			q.Mode = "poll"
+			if s.query(q) != nil || !time.Now().Equal(start) {
+				t.Fatal("poll blocked")
+			}
+			if s.query(request{Pinyin: "nihaoa", Mode: "finish"}) != nil || len(s.pending) != 1 {
+				t.Fatal("stale query")
+			}
+			q.Mode = "finish"
+			got := s.query(q)
+			if delay > 40*time.Millisecond {
+				if got != nil || time.Since(start) != 40*time.Millisecond {
+					t.Fatal("release budget")
+				}
+				time.Sleep(delay)
+				q.Mode = "start"
+				got = s.query(q)
+			}
+			if len(got) != 2 || got[0].Text != "你好" || len(s.pending) != 0 {
+				t.Fatal("missing cached result")
+			}
+		})
+	}
+}

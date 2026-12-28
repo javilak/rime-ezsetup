@@ -14,6 +14,7 @@ import (
 
 type request struct {
 	Health  bool
+	Mode    string
 	Pinyin  string
 	Timeout *float64
 }
@@ -167,6 +168,19 @@ func (s *service) query(q request) []word {
 		}
 	}
 	now := time.Now()
+	if q.Mode == "poll" || q.Mode == "finish" {
+		if item, ok := s.cache[key]; ok && now.Before(item.expires) {
+			return item.words
+		}
+		if ch, ok := s.pending[key]; ok && q.Mode == "finish" {
+			select {
+			case r := <-ch.done:
+				return s.collect(key, r)
+			case <-time.After(40 * time.Millisecond):
+			}
+		}
+		return nil
+	}
 	wait := budget(len(key), now.Sub(s.lastInput))
 	continuation := s.lastKey != "" && strings.HasPrefix(key, s.lastKey) && key != s.lastKey
 	s.lastInput, s.lastKey = now, key
@@ -175,6 +189,9 @@ func (s *service) query(q request) []word {
 			return item.words
 		}
 		delete(s.cache, key)
+	}
+	if q.Mode == "start" {
+		wait = 2 * time.Millisecond
 	}
 	deadline := time.After(wait)
 	ch, found := s.pending[key]
@@ -215,6 +232,9 @@ func (s *service) query(q request) []word {
 			words := s.lookup(ctx, key)
 			ch.done <- result{words, time.Now().Add(time.Minute)}
 		}()
+	}
+	if q.Mode == "start" {
+		return nil
 	}
 	select {
 	case r := <-ch.done:

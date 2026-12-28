@@ -10,7 +10,7 @@ on:
         default: refresh
         description: Update pins, test the locked package, or publish main
   push:
-    branches: [main, test/go-wenyun-worker]
+    branches: [main, test/go-wenyun-worker, test/progressive-cloud]
   pull_request:
     branches: [main]
 

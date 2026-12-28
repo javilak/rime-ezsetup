@@ -20,4 +20,5 @@ patch:
   wenyun/provider: sogou
   wenyun/timeout: 0.22
 
+  "engine/processors/@before 0": lua_processor@*wenyun*processor
   "engine/filters/+": ["lua_filter@*wenyun*filter"]

@@ -71,9 +71,11 @@ if (!$NoWanxiang) {
         (Get-FileHash -LiteralPath $modelPath).Hash -eq $manifest.wanxiang.sha256 -and $schema.Contains('wanxiang-lts-zh-hans'))
 }
 $count = [regex]::Matches($schema,'lua_filter@\*wenyun\*filter').Count
+$processors = [regex]::Matches($schema,'lua_processor@\*wenyun\*processor').Count
 if ($NoCloud) {
-    Check '已停用云滤镜' ($count -eq 0)
+    Check '已停用云滤镜' ($count -eq 0 -and $processors -eq 0)
 } else {
+    Check '渐进刷新处理器' ($processors -eq 1)
     Check '云开关与单个滤镜' ($count -eq 1 -and $schema.Contains('name: cloud_prediction'))
     foreach ($symbol in '✓','☁') { Check-Glyph @('Segoe UI Symbol','Microsoft YaHei') $symbol }
     if (!$hasState) {

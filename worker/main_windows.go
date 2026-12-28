@@ -33,6 +33,8 @@ func exchange(pipe windows.Handle, service *service, health []byte) {
 			reply = health
 		} else if words := service.query(q); len(words) > 0 {
 			reply, _ = json.Marshal(map[string][]word{"words": words})
+		} else if _, busy := service.pending[q.Pinyin]; busy && (q.Mode == "start" || q.Mode == "poll") {
+			reply = []byte("{\"words\":[],\"pending\":true}")
 		}
 	}
 	var written uint32
