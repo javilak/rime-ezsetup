@@ -2,6 +2,12 @@
 
 本仓库采用轻量上游拉取方式。雾凇拼音、其词库、Lua 脚本与 OpenCC 数据不作为副本提交，Windows 安装脚本从 `versions.json` 指定的固定雾凇拼音 commit 拉取。万象模型从其 LTS Release 下载到用户本机，并按 SHA-256 校验。
 
+## 紙上四時 · 雪见 Fuji v1.0.0
+
+[On the Roof / squirrel-paper-seasons](https://github.com/on-the-roof/squirrel-paper-seasons) · Copyright (c) 2026 On the Roof · [MIT 授权原文](../licenses/paper-fuji-MIT.txt)。授权文本取自发行包 paper-seasons-fuji-1.0.0/LICENSE。
+
+本包将鼠须管的雪见配色与排版移植至小狼毫 0.18.0，改用普通数字序号与系统字体回退，注释区用于云候选提示。字体由用户系统提供。
+
 ## 雾凇拼音、词库、Lua 与 OpenCC 数据
 
 - 项目：雾凇拼音 `iDvel/rime-ice`

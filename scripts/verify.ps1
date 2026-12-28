@@ -1,50 +1,72 @@
 ﻿[CmdletBinding()]
 param(
     [string]$UserDir = (Join-Path $env:APPDATA 'Rime'),
-    [string]$WeaselDir = '',
+    [string]$WeaselDir,
     [switch]$NoWanxiang,
     [switch]$NoCloud,
     [switch]$NoScheduledTasks
 )
-$ErrorActionPreference = 'Continue'
-$checks = @()
-function Check([string]$Name, [bool]$Passed, [string]$Detail = '') {
-    $status = if ($Passed) { 'PASS' } else { 'FAIL' }
-    $script:checks += [pscustomobject]@{ Status = $status; Check = $Name; Detail = $Detail }
-    Write-Host "[$status] $Name$(if ($Detail) { ': ' + $Detail })"
+$ErrorActionPreference = 'Stop'
+$UserDir = [IO.Path]::GetFullPath($UserDir).TrimEnd('\')
+. "$PSScriptRoot\common.ps1"
+$failed = 0
+function Check([string]$name, [bool]$ok) {
+    if ($ok) { Write-Host "[PASS] $name" }
+    else { $script:failed++; Write-Host "[FAIL] $name" }
 }
-$weaselCandidates = @($WeaselDir, (Join-Path ${env:ProgramFiles} 'Rime\weasel-0.18.0'), (Join-Path ${env:ProgramFiles} 'Rime\weasel'), (Join-Path ${env:ProgramFiles(x86)} 'Rime\weasel-0.18.0'), (Join-Path ${env:ProgramFiles(x86)} 'Rime\weasel')) | Where-Object { $_ }
-$weasel = $weaselCandidates | Where-Object { Test-Path (Join-Path $_ 'WeaselServer.exe') } | Select-Object -First 1
-Check 'WeaselServer.exe' ($null -ne $weasel)
-Check 'Rime 用户目录' (Test-Path $UserDir) $UserDir
-Check '雾凇方案文件' (Test-Path (Join-Path $UserDir 'rime_ice.schema.yaml'))
-
-$versionsPath = Join-Path $UserDir 'rime-ezsetup.versions.json'
-$versionsExists = Test-Path $versionsPath
-Check '上游版本清单' $versionsExists
-if ($versionsExists) {
-    $versions = Get-Content $versionsPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $repoVersions = Get-Content (Join-Path $PSScriptRoot '..\versions.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    Check '雾凇拼音固定 commit' ($versions.rime_ice.commit -eq $repoVersions.rime_ice.commit)
+function Read-Config($path) {
+    if (Test-Path -LiteralPath $path) { return [IO.File]::ReadAllText($path) }
+    return ''
 }
-Check '简体开关与搜狗云开关' ((Get-Content (Join-Path $UserDir 'rime_ice.custom.yaml') -Raw) -match 'cloud_prediction')
-
-$modelPath = Join-Path $UserDir 'wanxiang-lts-zh-hans.gram'
-$modelExists = Test-Path $modelPath
-if (-not $NoWanxiang) {
-    Check '万象模型' $modelExists
-    if ($modelExists) {
-        $modelHash = (Get-FileHash $modelPath -Algorithm SHA256).Hash.ToLowerInvariant()
-        Check '万象模型 SHA-256' ($modelHash -eq 'f524299e34277883f36068ec2cd036bac91d16656c39f66279c91408aa0a742b') $modelHash
+function Same-File($a, $b) {
+    return ((Test-Path -LiteralPath $a) -and (Get-FileHash -LiteralPath $a).Hash -eq (Get-FileHash -LiteralPath $b).Hash)
+}
+function Check-Glyph($names, [char]$symbol) {
+    foreach ($name in $names) {
+        $family = [Windows.Media.FontFamily]::new($name)
+        foreach ($face in $family.GetTypefaces()) {
+            $glyph = $null
+            if ($face.TryGetGlyphTypeface([ref]$glyph) -and $glyph.CharacterToGlyphMap.ContainsKey([int]$symbol)) {
+                Check "字形 $symbol ($name)" $true
+                return
+            }
+        }
+    }
+    Check "字形 $symbol" $false
+}
+Write-Host "小狼毫 $(Find-WeaselDir)"
+Check '固定版本清单' (Same-File "$UserDir\rime-ezsetup.versions.json" "$packageRoot\versions.json")
+Check '雪见补丁' (Same-File "$UserDir\weasel.custom.yaml" "$packageRoot\weasel.custom.yaml")
+$ui = Read-Config "$UserDir\build\weasel.yaml"
+$schema = Read-Config "$UserDir\build\rime_ice.schema.yaml"
+Check '雪见浅深色' ($ui -match 'color_scheme: paper_fuji' -and $ui -match 'color_scheme_dark: paper_fuji')
+Check '横排、行内、普通序号、圆角、无阴影' ($ui -match 'horizontal: true' -and $ui -match 'inline_preedit: true' -and
+    $ui.Contains('label_format: "%s."') -and $ui -match 'corner_radius: 4' -and $ui -match 'shadow_radius: 0')
+Check '字体回退配置' ($ui.Contains('Noto Serif SC,SimSun') -and $ui.Contains('Palatino Linotype:italic, Segoe UI') -and
+    $ui.Contains('Segoe UI Symbol,Microsoft YaHei'))
+Add-Type -AssemblyName PresentationCore
+Check-Glyph @('Noto Serif SC','SimSun') '雪'
+Check-Glyph @('Palatino Linotype','Segoe UI') '1'
+Check '雾凇与简繁开关' ($schema -match 'schema_id: rime_ice' -and $schema -match 'name: traditionalization')
+if (!$NoWanxiang) {
+    Check '万象模型 SHA-256 与语言' ((Test-Path -LiteralPath $modelPath) -and
+        (Get-FileHash -LiteralPath $modelPath).Hash -eq $manifest.wanxiang.sha256 -and $schema.Contains('wanxiang-lts-zh-hans'))
+}
+$count = [regex]::Matches($schema,'lua_filter@\*wenyun\*filter').Count
+if ($NoCloud) {
+    Check '已停用云滤镜' ($count -eq 0)
+} else {
+    Check '云开关与单个滤镜' ($count -eq 1 -and $schema.Contains('name: cloud_prediction'))
+    foreach ($symbol in '✓','☁') { Check-Glyph @('Segoe UI Symbol','Microsoft YaHei') $symbol }
+    foreach ($relative in 'lua\wenyun.lua','lua\wenyun\json.lua') {
+        Check $relative (Same-File "$UserDir\$relative" "$packageRoot\$relative")
+    }
+    Check '后台脚本' (Same-File $worker "$PSScriptRoot\wenyun_worker.py")
+    if (!$NoScheduledTasks) {
+        $task = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
+        Check '登录任务运行中' ($task.State -eq 'Running')
+        Check '运行进程、管道与脚本版本一致' (Test-Worker)
     }
 }
-if (-not $NoCloud) {
-    $workerPath = Join-Path $UserDir 'wenyun_worker.py'
-    Check '搜狗后台脚本' (Test-Path $workerPath)
-    if (-not $NoScheduledTasks) {
-        Check '搜狗后台任务' ($null -ne (Get-ScheduledTask -TaskName 'RimeWenyunWorker' -ErrorAction SilentlyContinue))
-    }
-}
-if ($weasel) { Check 'WeaselDeployer.exe' (Test-Path (Join-Path $weasel 'WeaselDeployer.exe')) }
-$failed = @($checks | Where-Object Status -eq 'FAIL').Count
 if ($failed) { exit 1 }
+exit 0

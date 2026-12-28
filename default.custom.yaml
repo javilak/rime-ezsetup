@@ -1,6 +1,3 @@
-customization:
-  distribution_code_name: Weasel
-  generator: "Rime::SwitcherSettings"
 patch:
   schema_list:
     - {schema: rime_ice}

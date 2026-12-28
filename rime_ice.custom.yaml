@@ -17,6 +17,7 @@ patch:
   speller/algebra/@before 1: "derive/^l/n/"
   speller/algebra/@before 2: "derive/([ei])n$/$1ng/"
   speller/algebra/@before 3: "derive/([ei])ng$/$1n/"
-  engine/filters/@next: lua_filter@*wenyun*filter
   wenyun/provider: sogou
   wenyun/timeout: 0.22
+
+  "engine/filters/+": ["lua_filter@*wenyun*filter"]

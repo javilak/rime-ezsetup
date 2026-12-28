@@ -30,11 +30,16 @@ local function predict(env, ctx, first)
     local ok, reply = pcall(worker_request, {provider = "sogou",
         pinyin = input, timeout = env.timeout})
     if not ok or not reply or type(reply.words) ~= "table" then return end
+    local top
     for _, word in ipairs(reply.words) do
-        if word.text and word.text ~= "" and word.text ~= first.text then
-            return Candidate("wenyun", 0, #input, word.text, " (搜狗云)")
+        if type(word) == "table" and type(word.text) == "string" and word.text ~= "" then
+            top = top or word.text
+            if word.text ~= first.text then
+                return top, word.text
+            end
         end
     end
+    return top
 end
 
 local function filter(input, env)
@@ -42,10 +47,18 @@ local function filter(input, env)
     for candidate in input:iter() do
         if not first then
             first = candidate
-            yield(first)
-            cloud = predict(env, env.engine.context, first)
-            if cloud then yield(cloud) end
-        elseif candidate.text ~= first.text and (not cloud or candidate.text ~= cloud.text) then
+            local ctx = env.engine.context
+            local top
+            top, cloud = predict(env, ctx, first)
+            if top == first.text and first._end == #ctx.input then
+                yield(ShadowCandidate(first, first.type, first.text, (first.comment or "") .. "✓"))
+            else
+                yield(first)
+            end
+            if cloud then
+                yield(Candidate("wenyun", 0, #ctx.input, cloud, "☁"))
+            end
+        elseif candidate.text ~= first.text and candidate.text ~= cloud then
             yield(candidate)
         end
     end

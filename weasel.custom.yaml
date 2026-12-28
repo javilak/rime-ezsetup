@@ -1,5 +1,42 @@
-customization:
-  distribution_code_name: Weasel
-  generator: "Weasel::UIStyleSettings"
 patch:
-  "style/color_scheme": starcraft
+  style/color_scheme: paper_fuji
+  style/color_scheme_dark: paper_fuji
+  style/horizontal: true
+  style/inline_preedit: true
+  style/font_face: "Noto Serif SC,SimSun"
+  style/comment_font_face: "Segoe UI Symbol,Microsoft YaHei"
+  style/label_format: "%s."
+  style/layout/min_width: 0
+  style/layout/border_width: 0
+  style/layout/margin_x: 9
+  style/layout/margin_y: 6
+  style/layout/candidate_spacing: 12
+  style/layout/hilite_spacing: 2
+  style/layout/hilite_padding: 0
+  style/layout/round_corner: 0
+  style/layout/corner_radius: 4
+  style/layout/shadow_radius: 0
+  preset_color_schemes/paper_fuji:
+    name: "雪见 / Paper Fuji"
+    author: On the Roof
+    font_face: "Noto Serif SC,SimSun"
+    font_point: 18
+    label_font_face: "Palatino Linotype:italic, Segoe UI"
+    label_font_point: 12
+    comment_font_face: "Segoe UI Symbol,Microsoft YaHei"
+    comment_font_point: 13
+    nextpage_color: 0x00FFFFFF
+    prevpage_color: 0x00FFFFFF
+    hilited_candidate_text_color: 0x674828
+    hilited_candidate_back_color: 0xFFFFFF
+    hilited_label_color: 0x674828
+    candidate_text_color: 0x544C46
+    candidate_back_color: 0xFFFFFF
+    label_color: 0xA59B94
+    comment_text_color: 0xAF8052
+    hilited_comment_text_color: 0x674828
+    border_color: 0xFFFFFF
+    back_color: 0xFFFFFF
+    text_color: 0x544C46
+    hilited_text_color: 0x674828
+    hilited_back_color: 0xFFFFFF
