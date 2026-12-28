@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 	"unicode/utf16"
 )
@@ -77,10 +78,8 @@ func parse(data []byte, input string) []word {
 
 var client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-func fetch(input string, timeout time.Duration) []word {
+func fetch(ctx context.Context, input string) []word {
 	const url = "https://shouji.sogou.com/web_ime/mobile.php?durtot=0&h=000000000000000&r=store_mf_wandoujia&v=3.7"
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload(input)))
 	if err != nil {
 		return nil
@@ -108,15 +107,21 @@ type result struct {
 }
 
 // Only the pipe loop owns these maps. A buffered channel lets a late fetch finish independently.
+type flight struct {
+	done   chan result
+	cancel context.CancelFunc
+}
+
 type service struct {
+	lastKey                string
 	cache                  map[string]result
-	pending                map[string]chan result
+	pending                map[string]flight
 	lastInput, lastRequest time.Time
-	lookup                 func(string, time.Duration) []word
+	lookup                 func(context.Context, string) []word
 }
 
 func newService() *service {
-	return &service{cache: make(map[string]result), pending: make(map[string]chan result), lookup: fetch}
+	return &service{cache: make(map[string]result), pending: make(map[string]flight), lookup: fetch}
 }
 
 func (s *service) collect(key string, r result) []word {
@@ -140,7 +145,10 @@ func (s *service) collect(key string, r result) []word {
 var valid = regexp.MustCompile("^[a-z]{4,64}$")
 
 func budget(length int, interval time.Duration) time.Duration {
-	if length >= 16 && interval >= 90*time.Millisecond {
+	if interval < 90*time.Millisecond {
+		return 40 * time.Millisecond
+	}
+	if length >= 16 {
 		return 55 * time.Millisecond
 	}
 	return 28 * time.Millisecond
@@ -153,41 +161,65 @@ func (s *service) query(q request) []word {
 	}
 	for k, ch := range s.pending {
 		select {
-		case r := <-ch:
+		case r := <-ch.done:
 			s.collect(k, r)
 		default:
 		}
 	}
 	now := time.Now()
 	wait := budget(len(key), now.Sub(s.lastInput))
-	s.lastInput = now
+	continuation := s.lastKey != "" && strings.HasPrefix(key, s.lastKey) && key != s.lastKey
+	s.lastInput, s.lastKey = now, key
 	if item, ok := s.cache[key]; ok {
 		if now.Before(item.expires) {
 			return item.words
 		}
 		delete(s.cache, key)
 	}
-	ch := s.pending[key]
-	if ch == nil {
-		if len(s.pending) >= 2 || now.Sub(s.lastRequest) < 60*time.Millisecond {
+	deadline := time.After(wait)
+	ch, found := s.pending[key]
+	if !found {
+		if !continuation && now.Sub(s.lastRequest) < 60*time.Millisecond {
 			return nil
+		}
+		// Retire the shortest obsolete prefix before starting another HTTP request.
+		if len(s.pending) >= 2 {
+			stale := ""
+			for prefix := range s.pending {
+				if strings.HasPrefix(key, prefix) && (stale == "" || len(prefix) < len(stale)) {
+					stale = prefix
+				}
+			}
+			if stale == "" {
+				return nil
+			}
+			old := s.pending[stale]
+			old.cancel()
+			select {
+			case r := <-old.done:
+				s.collect(stale, r)
+			case <-deadline:
+				return nil
+			}
 		}
 		seconds := 0.18
 		if q.Timeout != nil {
 			seconds = min(0.25, max(0.05, *q.Timeout))
 		}
 		s.lastRequest = now
-		ch = make(chan result, 1)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(seconds*float64(time.Second)))
+		ch = flight{make(chan result, 1), cancel}
 		s.pending[key] = ch
 		go func() {
-			words := s.lookup(key, time.Duration(seconds*float64(time.Second)))
-			ch <- result{words, time.Now().Add(time.Minute)}
+			defer cancel()
+			words := s.lookup(ctx, key)
+			ch.done <- result{words, time.Now().Add(time.Minute)}
 		}()
 	}
 	select {
-	case r := <-ch:
+	case r := <-ch.done:
 		return s.collect(key, r)
-	case <-time.After(wait):
+	case <-deadline:
 		return nil
 	}
 }

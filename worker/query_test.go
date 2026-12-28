@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"encoding/hex"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -22,7 +24,7 @@ func TestProtocol(t *testing.T) {
 }
 
 func TestBudget(t *testing.T) {
-	for _, tc := range []struct{ length, interval, want int }{{15, 90, 28}, {16, 89, 28}, {16, 90, 55}} {
+	for _, tc := range []struct{ length, interval, want int }{{15, 90, 28}, {16, 89, 40}, {16, 90, 55}} {
 		if budget(tc.length, time.Duration(tc.interval)*time.Millisecond) != time.Duration(tc.want)*time.Millisecond {
 			t.Fatal(tc)
 		}
@@ -31,14 +33,14 @@ func TestBudget(t *testing.T) {
 
 func TestLateResultAndLimits(t *testing.T) {
 	s := newService()
-	s.lookup = func(string, time.Duration) []word { panic("unexpected request") }
+	s.lookup = func(context.Context, string) []word { panic("unexpected request") }
 	q := request{Pinyin: "nihao"}
-	s.pending[q.Pinyin] = make(chan result, 1)
-	s.pending["other"] = make(chan result, 1)
+	s.pending[q.Pinyin] = flight{make(chan result, 1), func() {}}
+	s.pending["other"] = flight{make(chan result, 1), func() {}}
 	if s.query(q) != nil || s.query(request{Pinyin: "third"}) != nil {
 		t.Fatal("in-flight limit")
 	}
-	s.pending[q.Pinyin] <- result{[]word{{"你好", "nihao"}}, time.Now().Add(time.Minute)}
+	s.pending[q.Pinyin].done <- result{[]word{{"你好", "nihao"}}, time.Now().Add(time.Minute)}
 	for range 2 {
 		if got := s.query(q); len(got) != 1 || got[0].Text != "你好" {
 			t.Fatal(got)
@@ -54,4 +56,44 @@ func TestLateResultAndLimits(t *testing.T) {
 	if len(s.cache) != 128 {
 		t.Fatal(len(s.cache))
 	}
+}
+
+func TestFastTyping(t *testing.T) {
+	s := newService()
+	s.lookup = func(_ context.Context, key string) []word { return []word{{"你好", key}, {"你号", key}} }
+	s.query(request{Pinyin: "niha"})
+	got := s.query(request{Pinyin: "nihao"})
+	if len(got) != 2 || got[0].Pinyin != "nihao" || got[1].Text != "你号" {
+		t.Fatalf("niha -> nihao: missing candidates for ✓ and ☁: %v", got)
+	}
+}
+
+func TestRapidPrefixPriority(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newService()
+		defer func() {
+			for _, f := range s.pending {
+				f.cancel()
+			}
+			synctest.Wait()
+		}()
+		s.lookup = func(ctx context.Context, key string) []word {
+			if key != "nihaoa" {
+				<-ctx.Done()
+				return nil
+			}
+			time.Sleep(35 * time.Millisecond)
+			return []word{{"你好啊", key}, {"你号啊", key}}
+		}
+		for _, key := range []string{"niha", "nihao"} {
+			s.query(request{Pinyin: key})
+		}
+		got := s.query(request{Pinyin: "nihaoa"})
+		if len(got) != 2 || got[0].Text != "你好啊" {
+			t.Fatalf("latest input lost: %v", got)
+		}
+		if _, ok := s.pending["niha"]; ok {
+			t.Fatal("obsolete prefix retained")
+		}
+	})
 }
