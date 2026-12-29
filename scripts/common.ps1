@@ -1,7 +1,8 @@
 ﻿$packageRoot = Split-Path $PSScriptRoot -Parent
 $manifest = Get-Content -LiteralPath (Join-Path $packageRoot 'versions.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $taskName = 'RimeWenyunWorker'
-$worker = Join-Path $UserDir 'wenyun_worker.py'
+$worker = Join-Path $UserDir 'wenyun_worker.exe'
+$legacyWorker = Join-Path $UserDir 'wenyun_worker.py'
 $modelPath = Join-Path $UserDir $manifest.wanxiang.file
 
 function Find-WeaselDir {
@@ -24,9 +25,11 @@ function Find-WeaselDir {
 }
 
 function Get-WorkerProcess {
-    $pattern = '(?:^|\s)"?' + [regex]::Escape($worker) + '"?(?:\s|$)'
-    Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" |
-        Where-Object { $_.CommandLine -match $pattern }
+    $pattern = '(?:^|\s)"?' + [regex]::Escape($legacyWorker) + '"?(?:\s|$)'
+    Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe' OR Name='wenyun_worker.exe'" |
+        Where-Object {
+            $_.ExecutablePath -eq $worker -or ($_.Name -in 'python.exe','pythonw.exe' -and $_.CommandLine -match $pattern)
+        }
 }
 
 function Test-Worker {
@@ -50,7 +53,7 @@ function Get-InstallOptions {
         return @{NoCloud=[bool]$options.NoCloud; NoWanxiang=[bool]$options.NoWanxiang; NoScheduledTasks=[bool]$options.NoScheduledTasks}
     }
     # Older installations did not record these flags. Avoid enabling new network features.
-    $cloud = (Test-Path -LiteralPath $worker) -and (Select-String -LiteralPath "$UserDir\rime_ice.custom.yaml" -SimpleMatch 'cloud_prediction' -Quiet)
+    $cloud = ((Test-Path -LiteralPath $worker) -or (Test-Path -LiteralPath $legacyWorker)) -and (Select-String -LiteralPath "$UserDir\rime_ice.custom.yaml" -SimpleMatch 'cloud_prediction' -Quiet)
     $task = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
     return @{NoCloud=!$cloud; NoWanxiang=!(Test-Path -LiteralPath $modelPath); NoScheduledTasks=!$task}
 }

@@ -1,7 +1,7 @@
 patch:
   translator/user_dict: ice_personal
   switches/@2/reset: 0
-  switches/@before 2: {name: cloud_prediction, states: [搜狗云关, 搜狗云开]}
+  switches/@before 2: {name: cloud_prediction, states: [云关, 云开]}
   translator/contextual_suggestions: true
   translator/max_homophones: 7
   translator/max_homographs: 7
@@ -20,4 +20,5 @@ patch:
   wenyun/provider: sogou
   wenyun/timeout: 0.22
 
+  "engine/processors/@before 0": lua_processor@*wenyun*processor
   "engine/filters/+": ["lua_filter@*wenyun*filter"]

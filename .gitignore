@@ -19,3 +19,5 @@ custom_phrase.txt
 userdb-before-*/
 rime-ezsetup.options.json
 rime-ezsetup.dicts.json
+scripts/wenyun_worker.exe
+worker/worker.exe

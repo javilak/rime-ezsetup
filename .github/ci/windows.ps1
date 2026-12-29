@@ -16,6 +16,18 @@ try {
     & 7z.exe x -aos "-o$stage\portable" "$stage\weasel.exe" | Out-Null
     if ($LASTEXITCODE) { throw 'Weasel extraction failed' }
     Prepare-Package
+    $process = Start-Process -FilePath $worker -WorkingDirectory $payload -PassThru
+    try {
+        $ready = $false
+        for ($attempt=0; $attempt -lt 10; $attempt++) {
+            if ($process.HasExited) { throw 'Go worker exited early' }
+            if (Test-Worker) { $ready = $true; break }
+            Start-Sleep -Milliseconds 100
+        }
+        if (!$ready) { throw 'Go worker health check failed' }
+    } finally {
+        if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    }
     & python.exe -X utf8 "$PSScriptRoot\engine.py" "$stage\portable" $payload
     if ($LASTEXITCODE) { throw 'Rime smoke test failed' }
 } finally {

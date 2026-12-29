@@ -36,11 +36,18 @@ function Prepare-Package {
         [IO.File]::WriteAllLines($patch, [string[]]$lines)
     } else {
         Copy-Item -LiteralPath "$packageRoot\lua\wenyun.lua","$packageRoot\lua\wenyun" -Destination "$payload\lua" -Recurse
-        Copy-Item -LiteralPath "$PSScriptRoot\wenyun_worker.py" -Destination $payload
+        if (Test-Path -LiteralPath "$PSScriptRoot\wenyun_worker.exe") {
+            Copy-Item -LiteralPath "$PSScriptRoot\wenyun_worker.exe" -Destination $payload
+        } elseif (Get-Command go.exe -ErrorAction SilentlyContinue) {
+            & go.exe -C "$packageRoot\worker" build -trimpath -buildvcs=false -ldflags '-s -w -H windowsgui' -o "$payload\wenyun_worker.exe" .
+            if ($LASTEXITCODE) { throw 'Go 后台编译失败。' }
+        } else {
+            throw '源码包需要 Go 1.25+，请改用 Release 中的 Windows ZIP 或使用 -NoCloud。'
+        }
     }
     Save-DictionaryState $payload $ice
     $checksums = @{}
-    foreach ($file in 'weasel.custom.yaml','rime_ice.custom.yaml','default.custom.yaml','lua\wenyun.lua','lua\wenyun\json.lua','wenyun_worker.py','rime-ezsetup.versions.json') {
+    foreach ($file in 'weasel.custom.yaml','rime_ice.custom.yaml','default.custom.yaml','lua\wenyun.lua','lua\wenyun\json.lua','wenyun_worker.exe','rime-ezsetup.versions.json') {
         if (Test-Path -LiteralPath "$payload\$file") { $checksums[$file] = (Get-FileHash -LiteralPath "$payload\$file").Hash }
     }
     @{NoCloud=[bool]$NoCloud; NoWanxiang=[bool]$NoWanxiang; NoScheduledTasks=[bool]$NoScheduledTasks; files=$checksums} |

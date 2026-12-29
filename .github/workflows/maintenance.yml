@@ -10,7 +10,7 @@ on:
         default: refresh
         description: Update pins, test the locked package, or publish main
   push:
-    branches: [main]
+    branches: [main, test/go-wenyun-worker, test/progressive-cloud]
   pull_request:
     branches: [main]
 
@@ -47,6 +47,12 @@ jobs:
     timeout-minutes: 40
     steps:
       - *source
+      - name: Test and build the Windows worker
+        shell: powershell
+        run: |
+          go -C worker test ./...
+          if ($LASTEXITCODE) { exit 1 }
+          python.exe .github/ci/package.py
       - name: Deploy into temporary profile and test Rime
         shell: powershell
         env:
@@ -54,7 +60,6 @@ jobs:
         run: |
           [IO.File]::WriteAllBytes("$PWD\versions.json", [Convert]::FromBase64String($env:CANDIDATE))
           & .\.github\ci\windows.ps1
-          python.exe .github/ci/package.py
 
   propose:
     needs: [pins, windows]

@@ -1,4 +1,4 @@
-# Rime EZ Setup
+# Rime EZ Setup · 渐进云候选实验版
 
 面向 Windows 小狼毫的雾凇拼音懒人包，整合模糊音、万象简体语法模型和可选云联想。
 
@@ -20,7 +20,7 @@
 - Windows，以及已安装的小狼毫。本包围绕小狼毫 0.18.0 配置，其他版本需要自行验证。
 - Windows PowerShell 5.1 或兼容的 PowerShell 环境。
 - 使用 Git 下载本仓库时需要 Git。
-- 启用云联想后台时需要 Python 3，并能通过 `py` 或 `python` 调用。
+- Windows x64 发布包自带 Go 云联想后台，用户无需安装 Python 或 Go。源码安装云联想需 Go 1.25+ 编译，或直接使用发布包。
 - 安装时能访问 GitHub 的源码与 Release 下载地址。启用云联想后还需要访问云联想服务。
 
 ## 快速安装
@@ -51,7 +51,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1
 
 脚本默认将 `%APPDATA%\Rime` 作为用户目录。脚本先下载并校验雾凇压缩包与万象模型，再退出小狼毫，把用户数据备份到同级的 Rime-backup-时间戳 目录，最后写入配置。
 
-升级时会先停止指向同一脚本的旧任务，等待后台退出。新后台启动后会通过本地管道核对进程 ID 和脚本 SHA-256。云联想后台通过登录任务 `RimeWenyunWorker` 启动。最后调用 `WeaselDeployer.exe /deploy` 并启动小狼毫服务。
+升级时会核对旧任务是否指向当前用户目录的 Python 脚本或 Go 程序，等待旧后台退出，再将登录任务切换到常驻的 wenyun_worker.exe。旧 Python 文件保留供回退。新后台启动后会通过本地管道核对进程 ID 和程序 SHA-256。云联想后台通过登录任务 `RimeWenyunWorker` 启动。最后调用 `WeaselDeployer.exe /deploy` 并启动小狼毫服务。
 
 安装保留已有的 `custom_phrase.txt`，覆盖同名方案文件、词库，以及 `default.custom.yaml`、`rime_ice.custom.yaml` 和 `weasel.custom.yaml`。已有自定义配置可以从备份中找回并手动合并。安装期间小狼毫会暂时退出。
 
@@ -68,17 +68,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 `
 ### 可选参数
 
 ```powershell
-# 跳过云联想后台脚本与任务安装，此时无需 Python
+# 跳过云联想后台与任务安装
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -NoCloud
 
 # 跳过万象模型下载和校验
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -NoWanxiang
 
-# 复制云联想后台脚本，跳过登录任务注册
+# 复制云联想后台程序，跳过登录任务注册
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -NoScheduledTasks
 ```
 
-`-NoWanxiang` 仍会安装引用万象模型的方案补丁，适合已有模型或准备另行放置模型的情况。`-NoScheduledTasks` 需要另行启动 `wenyun_worker.py` 才能使用云联想。`-NoCloud` 跳过本次后台安装，同时移除本次安装补丁中的云开关和滤镜。跳过后台或任务安装时，已有登录任务需自行管理。
+`-NoWanxiang` 仍会安装引用万象模型的方案补丁，适合已有模型或准备另行放置模型的情况。`-NoScheduledTasks` 需要另行启动 `wenyun_worker.exe` 才能使用云联想。`-NoCloud` 跳过本次后台安装，同时移除本次安装补丁中的云开关和滤镜。跳过后台或任务安装时，已有登录任务需自行管理。
 
 ## 使用与验收
 
@@ -113,9 +113,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify.ps1 `
 
 当前云适配处理长度为 4 至 64 的连续小写英文字母输入，要求存在元音、光标位于输入末尾、首候选起点为零。繁体模式、带分隔符的拼音和局部选词后的输入会跳过查询。
 
-开启后，符合条件的拼音会发送到云联想服务。Lua 与 Windows Python 后台通过本机命名管道通信，后台负责网络查询。网络超时配置为 0.22 秒。前台通常等待最多 28 毫秒，连续输入至少 16 个字母且相邻查询间隔达到 90 毫秒时，预算放宽至 55 毫秒。管道读写和界面渲染另计。
+开启后，符合条件的拼音会发送到云联想服务。Lua 通过本机命名管道通知 Go 后台开始查询。本地候选先出现，第二位的空白正文和 ☁ 注释表示正在等待。此时按 2 或点击占位不会上屏，空格默认选择本地首选。
 
-后台按线程复用 HTTPS 连接，最多同时查询两个拼音。相同拼音共享在途请求，距离上次新请求不足 60 毫秒时跳过新的网络请求。迟到的结果收集到 60 秒缓存，最多保留 128 项，供下次查询使用。当前候选列表不会自动刷新。
+最后一个字母松开时，处理器检查当前拼音的结果，最多再等 40 毫秒。结果可用时，第二位填入云候选；超时、空结果或后台断开时恢复本地列表。翻页或移动到后续候选后，处理器会避免刷新打断选择。此实验依赖前端转发松键事件。没有新输入事件时，迟到的响应仅供下次查询使用。命名管道与界面绘制时间另计。
+
+Go 后台最多同时处理两个请求，连续补全时优先保留最新拼音。相同拼音复用在途请求，其他新请求保留 60 毫秒节流。网络超时配置为 0.22 秒，缓存有效期为 60 秒，最多保留 128 项。
+
+本分支仅供测试。使用同一份包中的 Go 后台、Lua 和方案补丁。运行完整更新会切换到最新正式版。测试包与现用版本共用配置和登录任务，建议在独立 Windows 测试账户中使用。
 
 ## 备份恢复与个人词库
 
@@ -128,7 +132,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 `
   -RestoreBackup "$env:APPDATA\Rime-backup-实际时间戳"
 ```
 
-自定义用户目录时一并传入 `-UserDir`。恢复命令会把备份内容复制回用户目录，安装后新生成的额外文件需要按需另行处理。恢复命令只处理文件，后台任务需另行核对。
+自定义用户目录时一并传入 `-UserDir`。恢复命令会把备份内容复制回用户目录，安装后新生成的额外文件需要按需另行处理。恢复旧 Python 版备份时，请另行核对后台任务。
 
 本包将雾凇用户词库名称设为 `ice_personal`。首次使用时由 Rime 创建相应数据库。已有朙月或其他方案的学习记录，需要另行在本机迁移，当前安装脚本只安装配置和运行组件。
 
@@ -149,7 +153,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 `
 | verify.cmd | 检查已安装的版本、词库、主题、模型及云后台。 |
 | restore.cmd | 按编号选择同级备份目录，覆盖同名文件并重新部署。恢复前会再次备份。 |
 
-默认目录为 %APPDATA%\Rime。使用自定义目录时，每个入口都要传入对应的 -UserDir 和 -WeaselDir。完整更新会保留已有自定义短语，个人数据库留在本机。旧版缺少安装选项记录时，脚本根据本机模型、云开关、后台脚本和任务推断。要更改功能组合，请重新运行 install.cmd。
+默认目录为 %APPDATA%\Rime。使用自定义目录时，每个入口都要传入对应的 -UserDir 和 -WeaselDir。完整更新会保留已有自定义短语，个人数据库留在本机。旧版缺少安装选项记录时，脚本根据本机模型、云开关、后台程序和任务推断。要更改功能组合，请重新运行 install.cmd。
 
 ### 可选的词库周更
 
@@ -168,14 +172,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 `
 
 仓库需启用 Actions，并在 Settings → Actions → General 允许 GitHub Actions 创建 PR。工作流按任务申请 contents: write 和 pull-requests: write。首次推送后请确认 Releases 中已有正式包。也可在 Actions → Windows package → Run workflow 选择 refresh 检查依赖、validate 验收锁定版本或 release 从 main 发布。自动 PR 使用内置令牌，审核时请查看创建 PR 的那次 Windows 测试结果。
 
-本地打包使用 Python 3.11 或以上，在仓库根目录运行 python .github/ci/package.py，输出位于 dist。
+本地打包需要 Go 1.25+，使用 Python 3.11 或以上，在仓库根目录运行 python .github/ci/package.py，输出位于 dist。
 
 ## 仓库内容
 
 - [README.md](README.md) 提供安装与使用说明。
 - [scripts/install.ps1](scripts/install.ps1) 下载上游并安装 Windows 组件。
 - [scripts/verify.ps1](scripts/verify.ps1) 检查安装文件、模型哈希和后台任务。
-- [scripts/wenyun_worker.py](scripts/wenyun_worker.py) 提供后台查询服务。
+- [worker](worker) 包含常驻云联想服务的 Go 源码和测试。
 - [lua/wenyun.lua](lua/wenyun.lua) 和 [lua/wenyun/json.lua](lua/wenyun/json.lua) 提供 Rime 端云联想适配。
 - `*.custom.yaml` 保存方案、开关、模糊音和外观补丁。
 - [versions.json](versions.json) 保存上游 commit 与模型校验信息。
@@ -184,7 +188,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 `
 
 ## 验证范围
 
-隔离环境使用小狼毫 0.18.0 自带的 librime 编译方案和雪见配置，加载万象模型，并用固定云响应验证候选排序、标记与上屏。安装测试用本地下载样本、独立管道和真实 Python 进程，模拟任务计划、服务启停和部署命令。实际桌面显示、在线返回与登录自启请在目标电脑确认。
+隔离环境使用小狼毫 0.18.0 自带的 librime 编译方案和雪见配置，加载万象模型，并用固定云响应验证候选排序、标记与上屏。安装测试用本地下载样本、独立管道和真实 Go 进程，模拟任务计划、服务启停和部署命令。实际桌面显示、在线返回与登录自启请在目标电脑确认。
 
 ## 来源与许可证
 
